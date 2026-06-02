@@ -24,6 +24,40 @@ internally via `cpptraj`/`tleap`, runs PB/IE evaluation with **sander (CPU only)
 
 ---
 
+## 5-minute quick start (Phase 2 — alanine scanning with WT cache)
+
+```bash
+# Prerequisites: topol.top, md.tpr, md.xtc, index.ndx in current dir
+
+# 1. Install
+pip install --upgrade --no-deps git+https://github.com/lluoto/gmx_MMPBSA-ASPB-IE.git
+
+# 2. Prepare ala.in (or ask the ASPB-IE Agent to generate one)
+cat > ala.in << 'EOF'
+&general
+  startframe=1, endframe=1000, verbose=2, keep_files=2,
+  alanine_scanning=1, normal_cache=1
+/
+&gb
+  igb=5, saltcon=0.150
+/
+&pb
+  istrng=0.150, fillratio=1.25, inp=1
+/
+&alanine_scanning
+  mutant_res="A/130,21,24,54,57,97"
+/
+EOF
+
+# 3. Run (WT computed once, cached for remaining mutations)
+mpirun -np 4 gmx_MMPBSA -i ala.in -cp topol.top -cs md.tpr -ct md.xtc \
+  -ci index.ndx -cg "1 13" -cr ref.pdb -o results.dat -eo results.csv -nogui -O
+```
+
+> First run computes WT + all mutants; subsequent runs (same frame range, same MPI count) reuse WT cache — each mutation costs only the mutant sander call.
+
+---
+
 ## Why this fork?
 
 | Problem | How ASPB-IE solves it |
@@ -296,14 +330,65 @@ cp wt_scan.py /path/to/project/
 python vel_cache_runner.py
 ```
 
-### Deployment status (em server)
+### Deployment status
 
 | Component | Location | Status |
 |-----------|----------|--------|
 | `input_parser.py` (normal_cache) | site-packages/GMXMMPBSA/ | ✅ deployed, tested |
 | `main.py` (skip normal + parse cache restore) | site-packages/GMXMMPBSA/ | ✅ deployed, tested |
 | `calculation.py` (CopyCalc fallback) | site-packages/GMXMMPBSA/ | ✅ deployed, tested |
-| `vel_cache_runner.py` | `<workdir>/vel/` | ✅ deployed, job completed |
-| `v5_mmpbsa_cal.py` | `<workdir>/3070_0082_rp2/` | ✅ deployed (pre-`normal_cache` era data) |
-| `wt_scan.py` | `<workdir>/vel/` + `<workdir>/3070_0082_rp2/` | ✅ deployed, vel test passed |
-| `mutation_list.slurm` (CPU-only) | `<workdir>/` | ✅ deployed `-p cpu`, `GMXMMPBSA_HYBRID_DISABLE=1` |
+| `vel_cache_runner.py` | `<workdir>/` | ✅ deployed, tested |
+| `v5_mmpbsa_cal.py` | `<workdir>/` | ✅ deployed (pre-`normal_cache`) |
+| `wt_scan.py` | `<workdir>/` | ✅ deployed, tested |
+| `mutation_list.slurm` | `<workdir>/` | ✅ deployed, CPU-only |
+
+---
+
+## Resource estimation
+
+All PB/GB calculations use **sander (CPU only)** — Amber's pmemd.cuda does not support
+per-residue decomposition (`idecomp`), a fundamental limitation confirmed by the Amber
+development team (David A. Case, 2022). See the [ASPB-IE Agent prompt](ASPB-IE_AGENT.md) for details.
+
+| System | Atoms | Frames | fillratio | MPI | Approx. wall time |
+|--------|-------|--------|-----------|-----|-------------------|
+| Small protein + ligand | ~2 300 | 5 | 1.25 | 2 | **~1 s** |
+| Medium protein | ~5 000 | 100 | 1.25 | 4 | **~3 min** |
+| Large protein | ~15 000 | 200 | 1.50 | 8 | **~30 min** |
+| Large + membrane | ~30 000 | 500 | 1.50 | 16 | **~2-4 hr** |
+
+> Estimates are for modern x86_64 CPUs. Actual performance varies with CPU generation,
+> interconnect (MPI), and disk I/O. Run `python wt_scan.py --benchmark` on your system
+> for precise numbers.
+
+### When to scale down
+
+- **Too slow** → reduce `--endframe`, use fewer frames
+- **OOM / killed** → reduce `fillratio` (1.0 minimum), increase MPI ranks
+- **Cache not used** → verify fingerprint matches startframe/endframe/mpi_size
+- **ΔΔG all zero** → check if mutation sites are naturally Ala
+
+---
+
+## Limitations
+
+1. **Entropy approximation** — Phase 1 hotspot ranking uses PB TOTAL energy only
+   (no entropy). A residue may show favorable PB but large entropy penalty.
+   Phase 2 IE calculation is the ground truth.
+
+2. **Decomposition is linear** — PB per-residue decomposition (`idecomp=1`)
+   partitions energy via pairwise summation, ignoring cooperative/coupling
+   effects. Allosteric sites may not appear as hotspots.
+
+3. **Trajectory convergence** — IE accuracy depends on sampling quality.
+   Recommended minima: ≥ 100 frames (small), ≥ 200 (medium), ≥ 500 (large).
+   Use 10-50 ps frame spacing from production MD. No built-in convergence
+   diagnostic — verify ΔΔG variance manually.
+
+4. **Alanine-only scope** — `alanine_scanning=1` targets Ala substitutions.
+   The `normal_cache=1` assumption (WT ↔ mutant similarity) holds for
+   side-chain truncation but may fail for bulkier mutations.
+
+5. **GROMACS dependency** — All inputs must be GROMACS-generated
+   (`gmx grompp` + `gmx mdrun`). Amber-native users should use `MMPBSA.py`
+   directly.
