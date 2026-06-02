@@ -350,16 +350,30 @@ All PB/GB calculations use **sander (CPU only)** — Amber's pmemd.cuda does not
 per-residue decomposition (`idecomp`), a fundamental limitation confirmed by the Amber
 development team (David A. Case, 2022). See the [ASPB-IE Agent prompt](ASPB-IE_AGENT.md) for details.
 
-| System | Atoms | Frames | fillratio | MPI | Approx. wall time |
-|--------|-------|--------|-----------|-----|-------------------|
-| Small protein + ligand | ~2 300 | 5 | 1.25 | 2 | **~1 s** |
-| Medium protein | ~5 000 | 100 | 1.25 | 4 | **~3 min** |
-| Large protein | ~15 000 | 200 | 1.50 | 8 | **~30 min** |
-| Large + membrane | ~30 000 | 500 | 1.50 | 16 | **~2-4 hr** |
+### Wall time
 
-> Estimates are for modern x86_64 CPUs. Actual performance varies with CPU generation,
-> interconnect (MPI), and disk I/O. Run `python wt_scan.py --benchmark` on your system
+| System | Atoms | Frames | fillratio | MPI | Approx. wall time | CPU·hr |
+|--------|-------|--------|-----------|-----|-------------------|--------|
+| Small (vel) | 40 203 | 5 | 1.25 | 2 | **~1 s** | ~0.001 |
+| Medium (0082) | 46 602 | 100 | 1.25 | 4 | **~3 min** | ~0.2 |
+| Large | ~200k | 200 | 1.25 | 8 | **~30 min** | ~4 |
+| Very large (membrane) | ~430k | 500 | 1.0 | 16 | **~2-4 hr** | ~32-64 |
+
+> Estimates for modern x86_64 CPUs. Run `python wt_scan.py --benchmark` on your system
 > for precise numbers.
+
+### fillratio vs memory
+
+fillratio controls the PB finite-difference grid density.
+**Memory scales cubically with fillratio** — going from 1.0 to 1.25 multiplies memory by ≈1.95×.
+
+| Atoms | fillratio | Single-thread memory | Recommended MPI |
+|-------|-----------|---------------------|-----------------|
+| ~50k (vel/0082) | 1.25 | ~2-3 GB | 2-4 |
+| ~200k | 1.25 | ~8-10 GB | 4-8 |
+| ~430k | 1.25 | **~15 GB** (user data) | 8-16 |
+| ~430k | 1.0 | ~8-10 GB | 8-16 |
+| >500k | 1.0 start | >20 GB | 16+ |
 
 ### When to scale down
 
