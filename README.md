@@ -158,7 +158,7 @@ repeats the full WT sander calculation — even though the WT system never chang
 
 ```
 Layer 1 — Backup (runner level)
-  vel_cache_runner.py / v5_mmpbsa_cal.py
+  runner/launcher script
     ├─ backup_cache(): copies WT mdout → .wt_cache_snapshot_backup/ after first FULL run
     └─ restore_cache(): restores backup before each CACHE run
 
@@ -201,7 +201,8 @@ python wt_scan.py \
 
 # Phase 2: alanine scanning with cache
 # First mutation does FULL (WT + mutant), subsequent mutations do CACHE (mutant only)
-python vel_cache_runner.py
+mpirun -np $(nproc) gmx_MMPBSA -i ala.in -cp topol.top -cs md.tpr -ct md.xtc \
+  -ci index.ndx -cg "1 13" -cr ref.pdb -o results.dat -eo results.csv -nogui -O
 ```
 ```
 
@@ -367,18 +368,18 @@ development team (David A. Case, 2022). See the [ASPB-IE Agent prompt](ASPB-IE_A
 fillratio controls the PB finite-difference grid density.
 **Memory scales cubically with fillratio** — going from 1.0 to 1.25 multiplies memory by ≈1.95×.
 
-| Atoms | fillratio | Single-thread memory | Recommended MPI |
-|-------|-----------|---------------------|-----------------|
-| ~50k (vel/0082) | 1.25 | ~2-3 GB | 2-4 |
-| ~200k | 1.25 | ~8-10 GB | 4-8 |
-| ~430k | 1.25 | **~15 GB** (user data) | 8-16 |
-| ~430k | 1.0 | ~8-10 GB | 8-16 |
-| >500k | 1.0 start | >20 GB | 16+ |
+| Atoms | fillratio | Per-rank memory | Notes |
+|-------|-----------|----------------|-------|
+| ~50k | 1.25 | ~2-3 GB | Minimal system |
+| ~200k | 1.25 | ~8-10 GB | Moderate |
+| ~430k | 1.25 | **~15 GB** (user data) | Large; reduce fillratio if OOM |
+| ~430k | 1.0 | ~8-10 GB | fillratio 1.0 saves ~47% memory |
+| >500k | 1.0 start | >20 GB | Use fillratio=1.0 initially; MPI distributes frames, NOT memory |
 
 ### When to scale down
 
 - **Too slow** → reduce `--endframe`, use fewer frames
-- **OOM / killed** → reduce `fillratio` (1.0 minimum), increase MPI ranks
+- **OOM / killed** → reduce `fillratio` (1.0 minimum). MPI distributes frames (wall time), NOT memory — more ranks = more total memory.
 - **Cache not used** → verify fingerprint matches startframe/endframe/mpi_size
 - **ΔΔG all zero** → check if mutation sites are naturally Ala
 
