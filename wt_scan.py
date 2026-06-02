@@ -140,6 +140,12 @@ def parse_args(argv=None):
     p.add_argument("--benchmark-fillratio", default="1.0,1.25,1.5",
                     help="Fillratio values to test (comma-separated, default: 1.0,1.25,1.5)")
 
+    # Executable paths (override auto-detection)
+    p.add_argument("--mpirun-path", default=None,
+                    help="Full path to mpirun (auto-detected from CONDA_PREFIX if omitted)")
+    p.add_argument("--gmx-path", default=None,
+                    help="Full path to gmx_MMPBSA (auto-detected from CONDA_PREFIX if omitted)")
+
     return p.parse_args(argv)
 
 
@@ -216,20 +222,25 @@ def run_decomp(args, inp_path: str):
     out_csv = Path(args.workdir) / f"{args.prefix}_binding.csv"
     out_do  = Path(args.workdir) / f"{args.prefix}_decomp.dat"
 
-    # Try to find mpirun (conda env path or default PATH)
+    # Find mpirun — try CONDA_PREFIX first, then PATH
     mpirun = 'mpirun'
-    for candidate in ['/home/ajsali/.conda/envs/gmxMMPBSA/bin/mpirun',
-                      os.path.expanduser('~/conda/envs/gmxMMPBSA/bin/mpirun')]:
+    conda_prefix = os.environ.get('CONDA_PREFIX')
+    if conda_prefix:
+        candidate = os.path.join(conda_prefix, 'bin', 'mpirun')
         if os.path.isfile(candidate):
             mpirun = candidate
-            break
 
     gmx_bin = 'gmx_MMPBSA'
-    for candidate in ['/home/ajsali/.conda/envs/gmxMMPBSA/bin/gmx_MMPBSA',
-                      os.path.expanduser('~/conda/envs/gmxMMPBSA/bin/gmx_MMPBSA')]:
+    if conda_prefix:
+        candidate = os.path.join(conda_prefix, 'bin', 'gmx_MMPBSA')
         if os.path.isfile(candidate):
             gmx_bin = candidate
-            break
+
+    # Override with explicit --mpirun-path / --gmx-path if provided
+    if args.mpirun_path:
+        mpirun = args.mpirun_path
+    if args.gmx_path:
+        gmx_bin = args.gmx_path
 
     cmd = (
         f"{mpirun} -np {args.mpi} {gmx_bin} "

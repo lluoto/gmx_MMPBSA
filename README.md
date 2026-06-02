@@ -303,7 +303,7 @@ python vel_cache_runner.py
 | `input_parser.py` (normal_cache) | site-packages/GMXMMPBSA/ | ✅ deployed, tested |
 | `main.py` (skip normal + parse cache restore) | site-packages/GMXMMPBSA/ | ✅ deployed, tested |
 | `calculation.py` (CopyCalc fallback) | site-packages/GMXMMPBSA/ | ✅ deployed, tested |
-| `vel_cache_runner.py` | `/home/ajsali/lluoto/vel/` | ✅ deployed, job 25210991 completed |
-| `v5_mmpbsa_cal.py` | `/home/ajsali/lluoto/3070_0082_rp2/` | ✅ deployed (pre-`normal_cache` era data) |
-| `wt_scan.py` | `vel/` + `3070_0082_rp2/` | ✅ deployed, vel test passed |
-| `mutation_list.slurm` (CPU-only) | `/home/ajsali/lluoto/` | ✅ deployed `-p cpu`, `GMXMMPBSA_HYBRID_DISABLE=1` |
+| `vel_cache_runner.py` | `<workdir>/vel/` | ✅ deployed, job completed |
+| `v5_mmpbsa_cal.py` | `<workdir>/3070_0082_rp2/` | ✅ deployed (pre-`normal_cache` era data) |
+| `wt_scan.py` | `<workdir>/vel/` + `<workdir>/3070_0082_rp2/` | ✅ deployed, vel test passed |
+| `mutation_list.slurm` (CPU-only) | `<workdir>/` | ✅ deployed `-p cpu`, `GMXMMPBSA_HYBRID_DISABLE=1` |
