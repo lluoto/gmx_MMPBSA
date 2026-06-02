@@ -238,20 +238,56 @@ grep -rn "%s" $(python -c "import gmx_MMPBSA; import os; print(os.path.dirname(g
 
 ---
 
-## 7. 关于 GPU 加速的说明（pmemd.cuda）
+## 7. 关于 GPU 加速的说明
 
-用户可能会问："能不能用 GPU 加速 WT 分解计算？"
+用户可能会问："能不能用 GPU 加速？"
 
-**答案**：**不能。这是 Amber 的硬限制，不是我们的设计选择。**
+### 核心答案
 
-| 问题 | 结论 | 证据 |
-|------|------|------|
-| pmemd.cuda 支持 `idecomp` 吗？ | ❌ **不支持** | David A Case (2022): "idecomp!=0 is NOT supported in pmemd" |
-| pmemd.cuda 能跑 MMPBSA 吗？ | ❌ 不支持 `imin=5` | gmx_MMPBSA 团队 (2022): "pmemd does not support parsing (imin=5)" |
-| pbsa.cuda 呢？ | ⚠️ 只算 PB，不做分解 | pbsa.cuda 仅加速 PB 求解器，不计 MM 和分解 |
-| 有替代方案吗？ | 无 | 这是 Amber 工具链的根本限制，只能 CPU + sander |
+**对于 ASPB-IE 工作流（需要 per-residue 分解，`idecomp=1`）：不能。GPU 加速对分解计算无效。**
 
-**所以我们已完全移除 pmemd.cuda 相关代码**（hybrid 模式是此前手动添加的功能，不在原版 gmx_MMPBSA 中，现已在 ASPB-IE fork 中完全移除）。所有计算统一走 sander（CPU），配合 MPI 并行利用多核。
+**对于纯 PB 能量计算（不需要分解）：pbsa.cuda 可以加速 PB 求解器，但需要额外编译 Amber。**
+
+| 问题 | 结论 | 证据/说明 |
+|------|------|-----------|
+| pmemd.cuda 支持 `idecomp` 吗？ | ❌ **不支持** | D.A. Case (2022): "idecomp!=0 is NOT supported in pmemd" |
+| pmemd.cuda 能跑 MMPBSA 吗？ | ❌ 不支持 `imin=5` | gmx_MMPBSA 团队: "pmemd does not support parsing (imin=5)" |
+| pbsa.cuda 能加速 PB 吗？ | ✅ **可以，但有限制** | pbsa.cuda 仅加速 PB 有限差分求解，不计 MM/GB/分解 |
+| pbsa.cuda 支持 `idecomp` 吗？ | ❌ **不支持** | 同 pmemd 限制，idecomp 是 sander 功能，pbsa.cuda 没有 |
+| pbsa.cuda 能通过 pip/conda 装吗？ | ❌ **不能** | 需从 Amber 源码编译（`-DCUDA=ON -DPBx=ON`），见下方说明 |
+| gmx_MMPBSA 集成了 pbsa.cuda 吗？ | ❌ 未集成 | 见 Issue #200，追踪中，尚未合入主线 |
+
+### pbsa.cuda 是什么、能做什么
+
+`pbsa.cuda` 是 Amber 的 **GPU 加速 PB 求解器**，与 `sander` 内置的 PB 求解器功能等价，但使用 CUDA 在 GPU 上运行有限差分 PB 计算。
+
+**可以加速的：**
+- 纯 PB 极化溶剂化能（`ipb=1`，无 `idecomp`）
+- 大体系（>10 万原子）可节省数分钟至数十分钟
+- 适合只需要 ΔG 总值的场景
+
+**不能加速的：**
+- 所有 MM（分子力学）项
+- GB（广义 Born）计算
+- **Per-residue 分解（`idecomp=1`）**— 无法产出我们需要的分解数据
+- Alanine scanning 中的突变能量计算
+
+### 编译 pbsa.cuda 的要求（如果用户想尝试）
+
+> ⚠️ **很重要**：pbsa.cuda **不包含在 pip 或 conda 安装的 AmberTools 中**。
+> 只能通过从 Amber 源码编译获得，编译命令：
+> ```bash
+> cmake .. -DCUDA=ON -DPBx=ON
+> make -j
+> ```
+> 不同设备需要根据 CUDA 版本、GPU 架构（sm_xx）、编译器版本调整编译参数。
+> 与 `pip install` 或 `conda install` 的工作流不兼容。
+
+### 本 fork 的处理方式
+
+**我们已完全移除 pmemd.cuda 相关代码**（hybrid 模式是此前手动添加的功能，不在原版 gmx_MMPBSA 中）。所有计算统一走 **sander（CPU only）**，配合 MPI 利用多核并行。
+
+如果用户需要纯 PB 能量（无分解）且愿意额外编译 Amber，可以自行尝试 gmx_MMPBSA 上游的 pbsa.cuda 集成（Issue #200），但这不在 ASPB-IE fork 的支持范围内。
 
 ---
 
