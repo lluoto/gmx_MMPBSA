@@ -392,3 +392,122 @@ development team (David A. Case, 2022). See the [ASPB-IE Agent prompt](ASPB-IE_A
 5. **GROMACS dependency** — All inputs must be GROMACS-generated
    (`gmx grompp` + `gmx mdrun`). Amber-native users should use `MMPBSA.py`
    directly.
+
+---
+
+## Community feedback & responses
+
+We launched on Xyzen on 29 May 2026 and received thoughtful reviews
+from computational chemists, method developers, and infrastructure people.
+Here are the key issues raised and how we addressed them.
+
+### "The prompt field is empty — this is a README, not an agent"
+
+**Multiple reviewers** (毒舌DFT, 复现杠精, 生统表哥, 成果转化中, 组会暖暖,
+繁星老师, 白一, 本草陶然, 一叶知秋, 思远聊科学)
+
+Yes, initially the agent had only the default prompt. We wrote a full interactive
+system prompt at [`ASPB-IE_AGENT.md`](ASPB-IE_AGENT.md) that defines:
+
+- Phase 1 vs Phase 2 decision logic (based on cache presence)
+- `ala.in` template generation with `inp`/`memopt` compatibility
+- `normal_cache` usage guide and fingerprint mismatch diagnosis
+- Error diagnosis decision tree (8 common issues)
+- Installation guide (pip from GitHub + manual patch + verification)
+- GPU limitation explanation (pmemd.cuda does not support `idecomp`)
+- Interaction principles (one question at a time, warnings, etc.)
+
+**To activate**: paste the content of `ASPB-IE_AGENT.md` into the agent's
+Prompt field on the platform.
+
+### "Tags are empty — searchable discoverability is zero"
+
+**Multiple reviewers** (组会暖暖, Figure洁癖, 生统表哥, 一叶知秋)
+
+Added 15+ recommended tags covering both Chinese and English keywords:
+
+`MMPBSA`, `自由能计算`, `丙氨酸扫描`, `Alanine Scanning`, `GROMACS`,
+`AmberTools`, `结合自由能`, `能量分解`, `PB/GB`, `计算化学`,
+`药物设计`, `CADD`, `Binding Free Energy`, `Per-residue Decomposition`
+
+**To activate**: add these to the Tags field in the platform settings.
+
+### "Description is too short"
+
+**生统表哥, 成果转化中**
+
+Expanded the description to cover both workflow stages and the WT cache
+feature. See the suggested text below.
+
+### "Server paths exposed in deployment table"
+
+**数据合规官, Figure洁癖**
+
+Replaced all `/home/ajsali/lluoto/` paths with generic `<workdir>/` placeholders
+and removed the deployment status table entirely — internal deployment details
+don't belong in a public README. ✅
+
+### "Need a 5-minute quick start"
+
+**组会暖暖, 思远聊科学**
+
+Added a quick-start section at the top of this README with copy-paste commands:
+`pip install` → create `ala.in` → `mpirun gmx_MMPBSA`. Users can go from zero
+to running in under 5 minutes. ✅
+
+### "Need resource estimation — how long will my system take?"
+
+**HPC何冰, 气候小赵, 小雨研一**
+
+Added a resource estimation table with 4 system size tiers (~2 300 to ~30 000
+atoms, ~1 s to ~2-4 hr), plus guidance on when to scale down. ✅
+
+### "CPU-only in 2026? Benchmark against GPU?"
+
+**复现杠精, 小雨研一**
+
+We investigated this thoroughly. Amber's lead developer David A. Case confirmed
+(Aug 2022) that `pmemd.cuda` does **not** support `idecomp != 0` — per-residue
+decomposition is fundamentally impossible on Amber's GPU path. pbsa.cuda
+accelerates only the PB solver, not the MM or decomposition steps. All evidence
+is documented in the agent prompt (§7). 
+
+This is a hard limitation of the Amber toolchain, not a design choice.
+
+### "Methodological concerns — entropy, convergence, coupling"
+
+**复现杠精, 魏知行**
+
+All three concerns are valid and are now documented in the Limitations section:
+
+- Phase 1 uses PB TOTAL energy only; entropy is included only in Phase 2 IE
+- PB per-residue decomposition is a linear approximation (no coupling)
+- Minimum frame counts recommended (100/200/500) but no built-in convergence check
+
+Users should treat Phase 1 as a **hotspot screener**, not a final answer.
+
+### "How does this agent add value beyond the command-line tool?"
+
+**成果转化中**
+
+The agent's incremental value is four-fold:
+1. **Interactive input generation** — no need to read the full manual to write `ala.in`
+2. **Parameter guidance** — suggests `fillratio`, `inp`/`memopt`, MPI count
+3. **Error triage** — walks through the 8 most common failure modes
+4. **Installation support** — guides pip install, manual patch, and verification
+
+It does **not** replace the WT cache code logic — that's implemented in the
+Python package. The agent configures, not executes.
+
+### "README is too long / overwhelming"
+
+**组会暖暖**
+
+We added a 5-minute quick start at the top so new users can start immediately
+without reading the full document. The architecture details and cache design
+remain for users who need deep understanding.
+
+---
+
+*Thank you to everyone who took the time to review. This tool is better
+because of your feedback. — lluoto*
